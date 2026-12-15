@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "A B2C storefront order or B2B custom bamboo brush / Hotel Kit inquiry submitted by a customer.",
+      "type": "object",
+      "properties": {
+        "orderCode": {
+          "type": "string",
+          "description": "Human-readable order or quote reference code (e.g., GN-123456 or B2B-12345).",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Sales channel category for the order.",
+          "enum": ["B2C Retail", "B2C Subscription", "B2B Hotel Kit", "B2B Custom"]
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer or company name.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "contact": {
+          "type": "string",
+          "description": "Customer phone number or business email.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "address": {
+          "type": "string",
+          "description": "Delivery address for B2C orders.",
+          "maxLength": 300
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional project or delivery notes.",
+          "maxLength": 600
+        },
+        "summary": {
+          "type": "string",
+          "description": "Line-item or engraving summary.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "brandText": {
+          "type": "string",
+          "description": "Custom laser engraving text for B2B orders.",
+          "maxLength": 40
+        },
+        "logoFileName": {
+          "type": "string",
+          "description": "Uploaded logo file name for B2B mockup.",
+          "maxLength": 160
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Unit quantity for B2B orders."
+        },
+        "isHotelKit": {
+          "type": "boolean",
+          "description": "Whether the B2B order uses the 12-month Hotel Kit recurring contract."
+        },
+        "totalVnd": {
+          "type": "number",
+          "description": "Total order amount in VND."
+        },
+        "pointsEarned": {
+          "type": "integer",
+          "description": "Green Points earned on this order."
+        },
+        "pointsRedeemed": {
+          "type": "integer",
+          "description": "Green Points redeemed on this order."
+        },
+        "status": {
+          "type": "string",
+          "description": "Fulfillment workflow status.",
+          "enum": ["Confirmed", "Mockup Sent", "In Production", "Delivered", "Cancelled"]
+        },
+        "cancelToken": {
+          "type": "string",
+          "description": "Cryptographic token authorizing the customer who placed the order to cancel while Confirmed.",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "cancelReason": {
+          "type": "string",
+          "description": "Reason provided by the customer when cancelling an order.",
+          "maxLength": 300
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Internal business processing note added by admin.",
+          "maxLength": 500
+        },
+        "reorderSpec": {
+          "type": "string",
+          "description": "Compact serialized JSON of line items and delivery cycles for 1-click repeat orders.",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was last updated."
+        }
+      },
+      "required": [
+        "orderCode",
+        "type",
+        "customerName",
+        "contact",
+        "summary",
+        "totalVnd",
+        "pointsEarned",
+        "status",
+        "cancelToken",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductStock": {
+      "title": "ProductStock",
+      "description": "Public stock availability state for a GreenNest B2C product SKU.",
+      "type": "object",
+      "properties": {
+        "inStock": {
+          "type": "boolean",
+          "description": "Whether the SKU is currently available for purchase."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last stock status change."
+        }
+      },
+      "required": ["inStock", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized business manager account allowed to view and manage customer orders.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "BlogPostStats": {
+      "title": "BlogPostStats",
+      "description": "Real visitor like count for a GreenNest Journal article.",
+      "type": "object",
+      "properties": {
+        "likes": {
+          "type": "integer",
+          "description": "Total real likes received from visitors."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last like interaction."
+        }
+      },
+      "required": ["likes", "updatedAt"]
+    },
+    "AdminRequest": {
+      "title": "AdminRequest",
+      "description": "Access request submitted by a team member asking to manage sales and orders.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "status", "createdAt", "updatedAt"]
+    },
+    "OrderReceipt": {
+      "title": "OrderReceipt",
+      "description": "Non-PII order status mirror allowing a customer to track and cancel their own order via orderCode + cancelToken.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "type": { "type": "string", "enum": ["B2C Retail", "B2C Subscription", "B2B Hotel Kit", "B2B Custom"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "totalVnd": { "type": "number" },
+        "pointsEarned": { "type": "integer" },
+        "status": { "type": "string", "enum": ["Confirmed", "Mockup Sent", "In Production", "Delivered", "Cancelled"] },
+        "cancelToken": { "type": "string", "minLength": 16, "maxLength": 64 },
+        "cancelReason": { "type": "string", "maxLength": 300 },
+        "reorderSpec": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "type", "summary", "totalVnd", "pointsEarned", "status", "cancelToken", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Customer Q&A and phone info request submitted via the GreenNest Q&A widget.",
+      "type": "object",
+      "properties": {
+        "channel": { "type": "string", "enum": ["Phone", "Zalo", "Messenger"] },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "customerContact": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "question": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Open", "Replied"] },
+        "adminReply": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channel", "customerName", "customerContact", "question", "status", "createdAt", "updatedAt"]
+    },
+    "SupportSettings": {
+      "title": "SupportSettings",
+      "description": "Public GreenNest Zalo and Messenger official support handles.",
+      "type": "object",
+      "properties": {
+        "zaloName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "zaloPhone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "zaloUrl": { "type": "string", "minLength": 8, "maxLength": 200 },
+        "messengerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "messengerHandle": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "messengerUrl": { "type": "string", "minLength": 8, "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["zaloName", "zaloPhone", "zaloUrl", "messengerName", "messengerHandle", "messengerUrl", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Stores incoming B2C orders and B2B custom laser/Hotel Kit inquiries."
+    },
+    "/orderReceipts/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderReceipt" },
+      "description": "Non-PII order status mirror for customer order history and token-verified cancellation."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductStock" },
+      "description": "Stores live availability flags for B2C catalog products."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Stores UIDs of authorized GreenNest business managers."
+    },
+    "/blogPosts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPostStats" },
+      "description": "Stores real persisted visitor like counts for each Journal post."
+    },
+    "/adminRequests/{requestUid}": {
+      "schema": { "$ref": "#/entities/AdminRequest" },
+      "description": "Stores pending and reviewed manager access requests submitted by users."
+    },
+    "/supportMessages/{msgId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Stores customer Zalo and Messenger inquiries for staff follow-up."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SupportSettings" },
+      "description": "Stores public GreenNest Zalo and Messenger support account settings."
+    }
+  }
+}
