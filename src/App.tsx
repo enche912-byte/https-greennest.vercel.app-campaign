@@ -20,13 +20,13 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { CartDrawer } from './components/CartDrawer';
 import { ContactWidget } from './components/ContactWidget';
 import { Navbar } from './components/Navbar';
 import {
   AdminAccountRecord,
-  AdminRequestRecord,
   BlogPost,
   CartItem,
   CustomerOrderRecord,
@@ -183,11 +183,9 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [myAdminRequest, setMyAdminRequest] = useState<AdminRequestRecord | null>(null);
 
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
-  const [adminRequests, setAdminRequests] = useState<AdminRequestRecord[]>([]);
   const [adminAccounts, setAdminAccounts] = useState<AdminAccountRecord[]>([]);
 
   const [myOrders, setMyOrders] = useState<CustomerOrderRecord[]>(readStoredOrders);
@@ -228,10 +226,7 @@ export default function App() {
       setUser(nextUser);
       if (!nextUser || !nextUser.emailVerified) {
         setIsAdminUser(false);
-        setMyAdminRequest(null);
-        setOrders([]);
         setSupportMessages([]);
-        setAdminRequests([]);
         setAdminAccounts([]);
         setAuthReady(true);
         return;
@@ -249,37 +244,14 @@ export default function App() {
     return unsubscribe;
   }, []);
 
-  // Live listener on current user's admin authorization & access request (auto-unlocks on approval)
+  // Live listener on current user's admin authorization (for non-owner Google accounts)
   useEffect(() => {
     if (!user || !user.emailVerified) return;
-
-    const unsubReq = onSnapshot(
-      doc(db, 'adminRequests', user.uid),
-      (snap) => {
-        if (!snap.exists()) {
-          setMyAdminRequest(null);
-          return;
-        }
-        const d = snap.data();
-        setMyAdminRequest({
-          uid: snap.id,
-          email: String(d.email ?? ''),
-          displayName: String(d.displayName ?? ''),
-          note: typeof d.note === 'string' ? d.note : undefined,
-          status: (d.status as AdminRequestRecord['status']) ?? 'pending',
-          createdAt: formatCreatedAt(d.createdAt),
-          updatedAt: formatCreatedAt(d.updatedAt),
-        });
-      },
-      () => {
-        setMyAdminRequest(null);
-      },
-    );
 
     if (isOwnerAdminEmail(getUserEmail(user))) {
       setIsAdminUser(true);
       setAuthReady(true);
-      return unsubReq;
+      return;
     }
 
     const unsubAdmin = onSnapshot(
@@ -294,10 +266,7 @@ export default function App() {
       },
     );
 
-    return () => {
-      unsubReq();
-      unsubAdmin();
-    };
+    return unsubAdmin;
   }, [user]);
 
   // One-time public product stock read on mount
@@ -380,17 +349,17 @@ export default function App() {
     return unsubscribe;
   }, []);
 
-  // Live incoming orders feed (only attached when verified admin is authenticated)
+  // Live incoming orders feed on the Sales Portal (full PII for verified admins; non-PII mirror for public view)
   useEffect(() => {
-    if (!authReady || !user || !isAdminUser) {
-      setOrders([]);
-      setOrdersLoading(false);
+    if (activePage !== 'admin' || !authReady) {
       return;
     }
 
     setOrdersLoading(true);
+    const useFullOrders = Boolean(user && isAdminUser);
+    const targetCollection = useFullOrders ? 'orders' : 'publicOrders';
     const ordersQuery = query(
-      collection(db, 'orders'),
+      collection(db, targetCollection),
       orderBy('createdAt', 'desc'),
       limit(50),
     );
@@ -414,21 +383,27 @@ export default function App() {
             id: docSnap.id,
             orderCode: String(d.orderCode ?? docSnap.id),
             type: orderType,
-            customerName: String(d.customerName ?? ''),
-            contact: String(d.contact ?? ''),
-            address: typeof d.address === 'string' ? d.address : undefined,
-            notes: typeof d.notes === 'string' ? d.notes : undefined,
+            customerName: useFullOrders ? String(d.customerName ?? '') : '',
+            contact: useFullOrders ? String(d.contact ?? '') : '—',
+            address: useFullOrders && typeof d.address === 'string' ? d.address : undefined,
+            notes: useFullOrders && typeof d.notes === 'string' ? d.notes : undefined,
             summary: String(d.summary ?? ''),
-            brandText: typeof d.brandText === 'string' ? d.brandText : undefined,
-            logoFileName: typeof d.logoFileName === 'string' ? d.logoFileName : undefined,
-            quantity: typeof d.quantity === 'number' ? d.quantity : undefined,
-            isHotelKit: typeof d.isHotelKit === 'boolean' ? d.isHotelKit : undefined,
+            brandText: useFullOrders && typeof d.brandText === 'string' ? d.brandText : undefined,
+            logoFileName:
+              useFullOrders && typeof d.logoFileName === 'string' ? d.logoFileName : undefined,
+            quantity: useFullOrders && typeof d.quantity === 'number' ? d.quantity : undefined,
+            isHotelKit:
+              useFullOrders && typeof d.isHotelKit === 'boolean' ? d.isHotelKit : undefined,
             totalVnd: Number.isFinite(parsedTotal) ? parsedTotal : 0,
             pointsEarned: Number.isFinite(parsedEarned) ? parsedEarned : 0,
-            pointsRedeemed: typeof d.pointsRedeemed === 'number' ? d.pointsRedeemed : undefined,
+            pointsRedeemed:
+              useFullOrders && typeof d.pointsRedeemed === 'number'
+                ? d.pointsRedeemed
+                : undefined,
             status: (d.status as StoreOrder['status']) ?? 'Confirmed',
-            cancelReason: typeof d.cancelReason === 'string' ? d.cancelReason : undefined,
-            adminNote: typeof d.adminNote === 'string' ? d.adminNote : undefined,
+            cancelReason:
+              useFullOrders && typeof d.cancelReason === 'string' ? d.cancelReason : undefined,
+            adminNote: useFullOrders && typeof d.adminNote === 'string' ? d.adminNote : undefined,
             createdAt: formatCreatedAt(d.createdAt),
           };
         });
@@ -437,14 +412,14 @@ export default function App() {
       },
       (error) => {
         setOrdersLoading(false);
-        handleFirestoreError(error, OperationType.LIST, 'orders');
+        handleFirestoreError(error, OperationType.LIST, targetCollection);
       },
     );
 
     return unsubscribe;
-  }, [authReady, user, isAdminUser]);
+  }, [activePage, authReady, user, isAdminUser]);
 
-  // Live incoming Zalo / Messenger Q&A messages (admin only)
+  // Live incoming Q&A / Phone requests (verified admin only so customer phone numbers remain protected)
   useEffect(() => {
     if (!authReady || !user || !isAdminUser) {
       setSupportMessages([]);
@@ -488,40 +463,12 @@ export default function App() {
     return unsubscribe;
   }, [authReady, user, isAdminUser]);
 
-  // Live incoming manager access requests & approved managers (admin only)
+  // Live manager accounts list (verified admin only)
   useEffect(() => {
     if (!authReady || !user || !isAdminUser) {
-      setAdminRequests([]);
       setAdminAccounts([]);
       return;
     }
-
-    const reqQuery = query(
-      collection(db, 'adminRequests'),
-      orderBy('updatedAt', 'desc'),
-      limit(50),
-    );
-    const unsubRequests = onSnapshot(
-      reqQuery,
-      (snapshot) => {
-        const list: AdminRequestRecord[] = snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            uid: docSnap.id,
-            email: String(d.email ?? ''),
-            displayName: String(d.displayName ?? ''),
-            note: typeof d.note === 'string' ? d.note : undefined,
-            status: (d.status as AdminRequestRecord['status']) ?? 'pending',
-            createdAt: formatCreatedAt(d.createdAt),
-            updatedAt: formatCreatedAt(d.updatedAt),
-          };
-        });
-        setAdminRequests(list);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'adminRequests');
-      },
-    );
 
     const adminsQuery = query(collection(db, 'admins'), limit(50));
     const unsubAdmins = onSnapshot(
@@ -543,10 +490,7 @@ export default function App() {
       },
     );
 
-    return () => {
-      unsubRequests();
-      unsubAdmins();
-    };
+    return unsubAdmins;
   }, [authReady, user, isAdminUser]);
 
   const refreshMyOrders = async (sourceList?: CustomerOrderRecord[]) => {
@@ -815,9 +759,22 @@ export default function App() {
       updatedAt: serverTimestamp(),
     };
 
+    const publicOrderDoc = {
+      orderCode: orderId,
+      type: orderType,
+      summary: summaryText,
+      totalVnd,
+      status: 'Confirmed',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
     try {
-      await setDoc(doc(db, 'orders', orderId), orderDoc);
-      await setDoc(doc(db, 'orderReceipts', orderId), receiptDoc);
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'orders', orderId), orderDoc);
+      batch.set(doc(db, 'orderReceipts', orderId), receiptDoc);
+      batch.set(doc(db, 'publicOrders', orderId), publicOrderDoc);
+      await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `orders/${orderId}`);
     }
@@ -919,9 +876,22 @@ export default function App() {
       updatedAt: serverTimestamp(),
     };
 
+    const publicOrderDoc = {
+      orderCode: code,
+      type: orderType,
+      summary: summaryText,
+      totalVnd,
+      status: 'Confirmed',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
     try {
-      await setDoc(doc(db, 'orders', code), orderDoc);
-      await setDoc(doc(db, 'orderReceipts', code), receiptDoc);
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'orders', code), orderDoc);
+      batch.set(doc(db, 'orderReceipts', code), receiptDoc);
+      batch.set(doc(db, 'publicOrders', code), publicOrderDoc);
+      await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `orders/${code}`);
     }
@@ -1031,6 +1001,14 @@ export default function App() {
       } catch {
         // Legacy order before receipt mirror was added
       }
+      try {
+        await updateDoc(doc(db, 'publicOrders', orderId), {
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Legacy order before publicOrders mirror was added
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
     }
@@ -1085,21 +1063,32 @@ export default function App() {
       reason.trim().slice(0, 300) ||
       (lang === 'en' ? 'Customer requested cancellation' : 'Khách hàng yêu cầu hủy đơn');
 
-    const receiptSnap = await getDoc(doc(db, 'orderReceipts', orderCode));
+    const [receiptSnap, publicSnap] = await Promise.all([
+      getDoc(doc(db, 'orderReceipts', orderCode)),
+      getDoc(doc(db, 'publicOrders', orderCode)),
+    ]);
     if (!receiptSnap.exists() || receiptSnap.data().cancelToken !== cancelToken) {
       throw new Error('Invalid order or security token');
     }
 
-    await updateDoc(doc(db, 'orders', orderCode), {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'orders', orderCode), {
       status: 'Cancelled',
       cancelReason: cleanReason,
       updatedAt: serverTimestamp(),
     });
-    await updateDoc(doc(db, 'orderReceipts', orderCode), {
+    batch.update(doc(db, 'orderReceipts', orderCode), {
       status: 'Cancelled',
       cancelReason: cleanReason,
       updatedAt: serverTimestamp(),
     });
+    if (publicSnap.exists()) {
+      batch.update(doc(db, 'publicOrders', orderCode), {
+        status: 'Cancelled',
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
 
     setMyOrders((prev) => {
       const next = prev.map((o) =>
@@ -1184,84 +1173,14 @@ export default function App() {
     }
   };
 
-  const handleSubmitAdminRequest = async (payload: {
-    displayName: string;
-    note: string;
-  }) => {
-    const userEmail = (user?.email ?? getUserEmail(user)).trim();
-    if (!user || !user.emailVerified || !userEmail) return;
-    const reqRef = doc(db, 'adminRequests', user.uid);
-    const cleanName = payload.displayName.trim().slice(0, 140) || user.displayName || userEmail;
-    const cleanNote = payload.note.trim().slice(0, 300);
-
-    try {
-      if (myAdminRequest) {
-        const updatePayload: Record<string, unknown> = {
-          displayName: cleanName,
-          status: 'pending',
-          updatedAt: serverTimestamp(),
-        };
-        if (cleanNote) {
-          updatePayload.note = cleanNote;
-        }
-        await updateDoc(reqRef, updatePayload);
-      } else {
-        const createPayload: Record<string, unknown> = {
-          uid: user.uid,
-          email: userEmail,
-          displayName: cleanName,
-          status: 'pending',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        if (cleanNote) {
-          createPayload.note = cleanNote;
-        }
-        await setDoc(reqRef, createPayload);
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `adminRequests/${user.uid}`);
-    }
-  };
-
-  const handleApproveAdminRequest = async (req: AdminRequestRecord) => {
-    try {
-      const adminRef = doc(db, 'admins', req.uid);
-      const existingAdmin = await getDoc(adminRef);
-      if (!existingAdmin.exists()) {
-        await setDoc(adminRef, {
-          email: req.email,
-          role: 'admin',
-          createdAt: serverTimestamp(),
-        });
-      }
-      await updateDoc(doc(db, 'adminRequests', req.uid), {
-        status: 'approved',
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `admins/${req.uid}`);
-    }
-  };
-
-  const handleRejectOrRevokeAdmin = async (uid: string) => {
-    try {
-      await deleteDoc(doc(db, 'admins', uid));
-      if (adminRequests.some((r) => r.uid === uid)) {
-        await updateDoc(doc(db, 'adminRequests', uid), {
-          status: 'rejected',
-          updatedAt: serverTimestamp(),
-        });
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `admins/${uid}`);
-    }
-  };
-
   const handleDeleteAdminAccount = async (uid: string) => {
     try {
       await deleteDoc(doc(db, 'admins', uid));
-      await deleteDoc(doc(db, 'adminRequests', uid));
+      try {
+        await deleteDoc(doc(db, 'adminRequests', uid));
+      } catch {
+        // Ignore if no legacy access request exists
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `admins/${uid}`);
     }
@@ -1290,7 +1209,7 @@ export default function App() {
                 GreenNest
               </span>
               <span className="text-xs text-[#C8A97E] font-semibold hidden sm:inline">
-                · {lang === 'en' ? 'Private Business Portal' : 'Cổng Quản Lý Nội Bộ'}
+                · {lang === 'en' ? 'Public Sales Portal' : 'Cổng Quản Lý Bán Hàng (Public)'}
               </span>
             </div>
 
@@ -1389,12 +1308,9 @@ export default function App() {
         {activePage === 'admin' && (
           <AdminPage
             lang={lang}
-            authReady={authReady}
             user={user}
             isAdminUser={isAdminUser}
             authError={authError}
-            myAdminRequest={myAdminRequest}
-            adminRequests={adminRequests}
             adminAccounts={adminAccounts}
             orders={orders}
             ordersLoading={ordersLoading}
@@ -1404,9 +1320,6 @@ export default function App() {
             stockState={stockState}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
-            onSubmitAdminRequest={handleSubmitAdminRequest}
-            onApproveAdminRequest={handleApproveAdminRequest}
-            onRejectOrRevokeAdmin={handleRejectOrRevokeAdmin}
             onDeleteAdminAccount={handleDeleteAdminAccount}
             onToggleStock={handleToggleStock}
             onUpdateOrderStatus={handleUpdateOrderStatus}

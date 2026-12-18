@@ -268,6 +268,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["zaloName", "zaloPhone", "zaloUrl", "messengerName", "messengerHandle", "messengerUrl", "updatedAt"]
+    },
+    "PublicOrder": {
+      "title": "PublicOrder",
+      "description": "Non-PII mirror of incoming storefront orders and B2B quotes shown on the public Sales Management Portal without exposing customer contact info or cancel tokens.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "type": { "type": "string", "enum": ["B2C Retail", "B2C Subscription", "B2B Hotel Kit", "B2B Custom"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "totalVnd": { "type": "number" },
+        "status": { "type": "string", "enum": ["Confirmed", "Mockup Sent", "In Production", "Delivered", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "type", "summary", "totalVnd", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -278,6 +293,10 @@
     "/orderReceipts/{orderId}": {
       "schema": { "$ref": "#/entities/OrderReceipt" },
       "description": "Non-PII order status mirror for customer order history and token-verified cancellation."
+    },
+    "/publicOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/PublicOrder" },
+      "description": "Non-PII order summary mirror for the public Sales Management Portal."
     },
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/ProductStock" },

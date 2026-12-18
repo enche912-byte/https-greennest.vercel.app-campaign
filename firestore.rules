@@ -213,6 +213,66 @@ service cloud.firestore {
         && data.diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'updatedAt']);
     }
 
+    function isValidPublicOrderBase(data) {
+      return data.keys().hasAll([
+          'orderCode',
+          'type',
+          'summary',
+          'totalVnd',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderCode',
+          'type',
+          'summary',
+          'totalVnd',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.orderCode is string
+        && data.orderCode.size() >= 4
+        && data.orderCode.size() <= 32
+        && data.orderCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.type in ['B2C Retail', 'B2C Subscription', 'B2B Hotel Kit', 'B2B Custom']
+        && data.summary is string
+        && data.summary.size() >= 1
+        && data.summary.size() <= 500
+        && data.totalVnd is number
+        && data.totalVnd >= 0
+        && data.totalVnd <= 1000000000
+        && data.status in ['Confirmed', 'Mockup Sent', 'In Production', 'Delivered', 'Cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicOrderCreate(data) {
+      return isValidPublicOrderBase(data)
+        && data.status == 'Confirmed'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPublicOrderAdminUpdate(data) {
+      return isValidPublicOrderBase(data)
+        && data.orderCode == existing().orderCode
+        && data.createdAt == existing().createdAt
+        && data.updatedAt == request.time
+        && data.diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    function isValidPublicOrderCustomerCancel(data) {
+      return isValidPublicOrderBase(data)
+        && existing().status == 'Confirmed'
+        && data.status == 'Cancelled'
+        && data.orderCode == existing().orderCode
+        && data.createdAt == existing().createdAt
+        && data.updatedAt == request.time
+        && data.diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
     function isValidProductStock(data) {
       return data.keys().hasAll(['inStock', 'updatedAt'])
         && data.keys().hasOnly(['inStock', 'updatedAt'])
@@ -396,6 +456,24 @@ service cloud.firestore {
       allow update: if isValidId(orderId) && (
         (isAdmin() && isValidReceiptAdminUpdate(incoming())) ||
         isValidReceiptCustomerCancel(incoming())
+      );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Non-PII incoming order summary mirror for public Sales Management Portal (no PII, no cancelToken)
+    match /publicOrders/{orderId} {
+      allow get: if isValidId(orderId);
+      allow list: if true;
+      allow create: if isValidId(orderId)
+        && isValidPublicOrderCreate(incoming())
+        && incoming().orderCode == orderId
+        && existsAfter(/databases/$(database)/documents/orderReceipts/$(orderId));
+      allow update: if isValidId(orderId) && (
+        (isAdmin() && isValidPublicOrderAdminUpdate(incoming())) ||
+        (
+          isValidPublicOrderCustomerCancel(incoming()) &&
+          getAfter(/databases/$(database)/documents/orderReceipts/$(orderId)).data.status == 'Cancelled'
+        )
       );
       allow delete: if isValidId(orderId) && isAdmin();
     }
